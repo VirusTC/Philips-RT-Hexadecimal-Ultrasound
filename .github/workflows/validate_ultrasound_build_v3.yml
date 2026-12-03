@@ -1,0 +1,128 @@
+from us_dicom_pacs_exporter import PhilipsRTDicomPacsBridge
+
+name: Philips-RT Ultrasound Build & Clinical Safety CI
+
+on:
+  push:
+    branches: [ main, master, "feature/*" ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-compile:
+    name: Validate Schema, Acoustic Compiler, Cart & Hex Console
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Core Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy jsonschema
+
+      - name: Validate Clinical Site Config & Run Unified Build Compiler
+        run: |
+          python compile_ultrasound_build.py \
+            --config clinical_site_config.json \
+            --schema clinical_site_config.schema.json \
+            --scad-out us_site_overrides.scad \
+            --net-out philips_rt_ultrasound.net \
+            --fda-out fda_510k_acoustic_exhibit.json
+
+      - name: Verify Generated CAD, KiCad & FDA Artifacts
+        run: |
+          test -s us_site_overrides.scad
+          test -s philips_rt_ultrasound.net
+          test -s fda_510k_acoustic_exhibit.json
+          grep -q "RT_HEX_TOUCHSCREEN_0V_1V_BUS" philips_rt_ultrasound.net
+          grep -q "TACTILE_KNOB_BUTTON_HEX_ENCODER_ARRAY" philips_rt_ultrasound.net
+          grep -q "base_width_mm = 580.0" us_site_overrides.scad
+
+      - name: Run Beamformer, PCIe Nibble Bridge, Clinical Console & HAL Smoke Tests
+        run: |
+          python - << 'EOF'
+          import numpy as np
+          from us_hex_beamformer import compute_tx_focus_voltages, dynamic_receive_das_gpu, HEX_STEP_V
+          from us_nvidia_pcie_bridge import UltrasoundHexPCIeBridge
+          from rt_us_hardware_hal import RTUltrasoundHardwareHAL
+          from hex_clinical_console import PhilipsRTClinicalConsole
+
+          # 1. Verify Dual-Input Clinical Console (Hex Touchscreen + Physical Knobs/Buttons)
+          console = PhilipsRTClinicalConsole()
+          ui_state = console.handle_hex_touchscreen_event("TOUCH_GAIN", 0.7500)  # State 0xC
+          assert ui_state["hex_registers_v"]["gain_v"] == 0.7500
+
+          ui_state = console.handle_physical_knob_detent("KNOB_GAIN", -2)        # Step down to 0xA (0.6250V)
+          assert ui_state["hex_registers_v"]["gain_v"] == 0.6250
+
+          ui_state = console.handle_physical_button("BTN_FREEZE")
+          assert ui_state["frozen"] is True
+
+          # 2. Verify 16-state (0.0V - 0.9375V, 0.0625V step) transmit focus quantization
+          phase_v, gain_v = compute_tx_focus_voltages(
+              num_elements=192, pitch_mm=0.20, center_freq_mhz=12.0, steer_deg=15.0,
+              focal_depth_mm=ui_state["focal_depth_mm"]
+          )
+          assert phase_v.shape == (192,)
+          assert np.all((phase_v >= 0.0) & (phase_v <= 0.9375))
+          assert np.allclose(np.mod(phase_v, HEX_STEP_V), 0.0, atol=1e-5)
+
+          # 3. Verify PCIe nibble-packed DMA bridge & dynamic receive DAS
+          bridge = UltrasoundHexPCIeBridge(num_channels=64, samples_per_line=256)
+          rng = np.random.default_rng(42)
+          echo_i = rng.uniform(0.0, 0.9375, size=(64, 256)).astype(np.float32)
+          echo_q = rng.uniform(0.0, 0.9375, size=(64, 256)).astype(np.float32)
+          iq_tensor = bridge.ingest_acoustic_line_to_gpu(echo_i, echo_q)
+          assert iq_tensor.shape == (64, 256)
+
+          depths = np.linspace(5.0, 40.0, 32, dtype=np.float32)
+          laterals = np.linspace(-10.0, 10.0, 24, dtype=np.float32)
+          b_mode = dynamic_receive_das_gpu(iq_tensor, pitch_mm=0.20, sample_rate_mhz=50.0, depth_grid_mm=depths, lateral_grid_mm=laterals)
+          assert b_mode.shape == (32, 24)
+
+          # 4. Verify FDA Track 3 & IEC 60601-2-37 clinical safety interlock
+          hal = RTUltrasoundHardwareHAL(num_channels=192)
+          audit_ok = hal.run_clinical_safety_audit()
+          assert audit_ok["safety_status"] == "FDA_TRACK3_NOMINAL"
+          assert audit_ok["tx_hv_enabled"] is True
+
+          hal.probe_lens_temp_c = 44.5
+          audit_halt = hal.run_clinical_safety_audit()
+          assert audit_halt["safety_status"] == "INTERLOCK_HALT"
+          assert audit_halt["tx_hv_enabled"] is False
+          print("[PASS] All Philips-RT Ultrasound Cart, Console, Beamformer & Safety checks passed.")
+          EOF
+
+      - name: Upload Compiled Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: philips-rt-ultrasound-cart-artifacts
+          path: |
+            us_site_overrides.scad
+            philips_rt_ultrasound.net
+            fda_510k_acoustic_exhibit.json
+
+# 4. Verify DICOM Multi-Frame export, SequenceOfUltrasoundRegions & HIPAA Safe Harbor
+pacs = PhilipsRTDicomPacsBridge(ae_title="PHILIPS_RT_HEX01", pacs_host="10.0.10.50", pacs_port=11104)
+ds = pacs.build_dicom_dataset(
+    cine_frames_db=b_mode,
+    axial_mm_per_pixel=0.10,
+    lateral_mm_per_pixel=0.15,
+    hipaa_safe_harbor=True,
+)
+assert ds.Modality == "US"
+assert ds.PatientName == "PHANTOM^SAFE_HARBOR"
+assert len(ds.SequenceOfUltrasoundRegions) == 1
+assert abs(ds.SequenceOfUltrasoundRegions[0].PhysicalDeltaY - 0.01) < 1e-6  # 0.10 mm = 0.01 cm
+pacs.save_dicom_file(ds, "test_uw_ultrasound_frame.dcm")
