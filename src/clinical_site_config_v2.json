@@ -1,0 +1,37 @@
+{
+  "facility_id": "UW-MEDICINE-SEATTLE-US01",
+  "oem_partner": "Philips Healthcare (RT-Hex Edition)",
+  "transducer_parameters": {
+    "probe_id": "RT-PHILIPS-L18-5-HEX",
+    "array_geometry": "LINEAR_HIGH_RES",
+    "center_frequency_mhz": 12.0,
+    "adc_sample_rate_mhz": 50.0,
+    "num_elements": 192,
+    "element_pitch_mm": 0.20,
+    "elevation_aperture_mm": 5.0,
+    "default_focal_depth_mm": 25.0,
+    "pulse_cycles": 1.5,
+    "hv_pulser_max_watts": 45.0,
+    "hex_logic_min_v": 0.0,
+    "hex_logic_max_v": 1.0,
+    "hex_states": 16
+  },
+  "cart_and_compute": {
+    "ac_mains_volts": 120,
+    "nvidia_gpu_module": "NVIDIA_RTX_6000_ADA_EMBEDDED",
+    "nvidia_gpu_tdp_watts": 300,
+    "cooling_mode": "3D_VAPOR_CHAMBER_LIQUID_HYBRID",
+    "wheelbase_width_mm": 580.0,
+    "wheelbase_length_mm": 680.0,
+    "caster_diameter_mm": 125.0,
+    "console_deck_height_mm": 860.0,
+    "primary_ui": "RT_16STATE_HEX_TOUCHSCREEN",
+    "tactile_backup": "4X_16DETENT_ROTARY_KNOBS_AND_SEALED_BUTTONS"
+  },
+  "clinical_safety_limits": {
+    "derated_ispta_mw_cm2": 480.0,
+    "mechanical_index_mi": 1.15,
+    "thermal_index_ti": 0.85,
+    "max_lens_temp_c": 41.0
+  }
+}
