@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org",
+  "title": "Philips-RT Hexadecimal Ultrasound Clinical Configuration Schema",
+  "type": "object",
+  "required": [
+    "facility_id",
+    "oem_partner",
+    "transducer_parameters",
+    "cart_and_compute",
+    "clinical_safety_limits"
+  ],
+  "properties": {
+    "facility_id": { "type": "string", "minLength": 3 },
+    "oem_partner": { "type": "string", "minLength": 3 },
+    "transducer_parameters": {
+      "type": "object",
+      "required": [
+        "probe_id",
+        "array_geometry",
+        "center_frequency_mhz",
+        "adc_sample_rate_mhz",
+        "num_elements",
+        "element_pitch_mm",
+        "elevation_aperture_mm",
+        "default_focal_depth_mm",
+        "pulse_cycles",
+        "hv_pulser_max_watts",
+        "hex_logic_min_v",
+        "hex_logic_max_v",
+        "hex_states"
+      ],
+      "properties": {
+        "probe_id": { "type": "string" },
+        "array_geometry": { "type": "string", "enum": ["LINEAR_HIGH_RES", "CURVILINEAR_ABDOMINAL", "PHASED_CARDIAC"] },
+        "center_frequency_mhz": { "type": "number", "minimum": 1.5, "maximum": 24.0 },
+        "adc_sample_rate_mhz": { "type": "number", "minimum": 20.0, "maximum": 125.0 },
+        "num_elements": { "type": "integer", "minimum": 64, "maximum": 512 },
+        "element_pitch_mm": { "type": "number", "minimum": 0.08, "maximum": 0.60 },
+        "elevation_aperture_mm": { "type": "number", "minimum": 2.0, "maximum": 18.0 },
+        "default_focal_depth_mm": { "type": "number", "minimum": 5.0, "maximum": 250.0 },
+        "pulse_cycles": { "type": "number", "minimum": 1.0, "maximum": 4.0 },
+        "hv_pulser_max_watts": { "type": "number", "minimum": 5.0, "maximum": 150.0 },
+        "hex_logic_min_v": { "type": "number", "const": 0.0 },
+        "hex_logic_max_v": { "type": "number", "const": 1.0 },
+        "hex_states": { "type": "integer", "const": 16 }
+      }
+    },
+    "cart_and_compute": {
+      "type": "object",
+      "required": ["ac_mains_volts", "nvidia_gpu_module", "nvidia_gpu_tdp_watts", "cooling_mode"],
+      "properties": {
+        "ac_mains_volts": { "type": "integer", "enum": [120, 208, 240] },
+        "nvidia_gpu_module": { "type": "string" },
+        "nvidia_gpu_tdp_watts": { "type": "number", "minimum": 30, "maximum": 600 },
+        "cooling_mode": { "type": "string", "enum": ["3D_VAPOR_CHAMBER_LIQUID_HYBRID", "VAPOR_CHAMBER_ACTIVE"] }
+      }
+    },
+    "clinical_safety_limits": {
+      "type": "object",
+      "required": ["derated_ispta_mw_cm2", "mechanical_index_mi", "thermal_index_ti", "max_lens_temp_c"],
+      "properties": {
+        "derated_ispta_mw_cm2": { "type": "number", "minimum": 10.0, "maximum": 720.0 },
+        "mechanical_index_mi": { "type": "number", "minimum": 0.05, "maximum": 1.9 },
+        "thermal_index_ti": { "type": "number", "minimum": 0.05, "maximum": 6.0 },
+        "max_lens_temp_c": { "type": "number", "minimum": 25.0, "maximum": 43.0 }
+      }
+    }
+  }
+}
