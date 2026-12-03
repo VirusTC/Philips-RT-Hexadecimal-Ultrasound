@@ -1,3 +1,5 @@
 numpy>=1.26.0
 jsonschema>=4.21.0
+pydicom>=2.4.4
+pynetdicom>=2.1.0
 cupy-cuda12x>=13.0.0; platform_system=="Linux"
