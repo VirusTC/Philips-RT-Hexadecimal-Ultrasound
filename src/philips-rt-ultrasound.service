@@ -1,0 +1,34 @@
+[Unit]
+Description=Philips-RT Hexadecimal Ultrasound Real-Time CUDA Beamformer & PACS Service
+Documentation=https://github.com
+After=network-online.target nvidia-persistenced.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+WorkingDirectory=/opt/philips-rt-ultrasound
+
+# Lock pinned PCIe DMA & CUDA buffers in physical RAM (prevent swap latency)
+LimitMEMLOCK=infinity
+LimitNOFILE=65536
+Nice=-10
+
+Environment="PYTHONUNBUFFERED=1"
+Environment="CUDA_DEVICE_ORDER=PCI_BUS_ID"
+
+# Pre-flight validation before starting live transducer acquisition
+ExecStartPre=/opt/philips-rt-ultrasound/venv/bin/python /opt/philips-rt-ultrasound/compile_ultrasound_build.py --config /opt/philips-rt-ultrasound/clinical_site_config.json --schema /opt/philips-rt-ultrasound/clinical_site_config.schema.json
+ExecStart=/opt/philips-rt-ultrasound/venv/bin/python /opt/philips-rt-ultrasound/main_cart_runtime.py --config /opt/philips-rt-ultrasound/clinical_site_config.json --frames 60
+
+# Clinical self-healing restart policy
+Restart=always
+RestartSec=2
+
+# Hardening for local PHI spool isolation
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
